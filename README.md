@@ -71,6 +71,56 @@ Steps:
 4. change CloudFront to use the new cert via the web ui -
    `https://console.aws.amazon.com/cloudfront/v3/home?#/distributions/E3QL6B6GNJ3OCC`
 
+## Initial start locally
+
+Well... this isn't easy as it should be... Below are the steps I collected on [2026-03-08], many years after shutting down.
+
+Why did I came back to this project years after the shutdown? Trying to test something and needed a simple project.
+
+1. start the postgre database with docker-compose `docker compose --env-file .development.env up`
+2. create the development user and database:
+```bash
+docker exec -i myna-nestjs-db-1 psql -U postgres <<EOF
+CREATE USER myna_dev WITH PASSWORD 'developer';
+CREATE DATABASE myna_dev;
+GRANT ALL PRIVILEGES ON DATABASE myna_dev TO myna_dev;
+GRANT ALL PRIVILEGES ON SCHEMA public TO myna_dev;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO myna_dev;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO myna_dev;
+EOF
+
+docker exec -i myna-nestjs-db-1 psql -U postgres -d myna_dev <<EOF
+-- Grant connect permission on the database
+GRANT CONNECT ON DATABASE myna_dev TO myna_dev;
+
+-- Grant usage and all privileges on the public schema
+GRANT USAGE, CREATE ON SCHEMA public TO myna_dev;
+
+-- Grant all privileges on all existing tables and sequences
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO myna_dev;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO myna_dev;
+
+-- Set default privileges for future tables and sequences
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO myna_dev;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO myna_dev;
+
+ALTER ROLE myna_dev WITH LOGIN CREATEDB CREATEROLE;
+
+ALTER ROLE myna_dev SET search_path TO public;
+EOF
+```
+3. synchronize the schema `npm run typeorm -- schema:sync`
+4. comment out the three alter table commands in [1652526095012-staging.ts](src/migrations/1652526095012-staging.ts)
+5. run migrations `npm run typeorm:run`
+6. add more product:
+```bash
+docker exec -i myna-nestjs-db-1 psql -U postgres -d myna_dev < migrations/2021-09-05_adding_new_products.sql
+docker exec -i myna-nestjs-db-1 psql -U postgres -d myna_dev < migrations/2021-11-14_add_new_products.sql
+docker exec -i myna-nestjs-db-1 psql -U postgres -d myna_dev < migrations/2022-03-17_adding_new_products.sql
+docker exec -i myna-nestjs-db-1 psql -U postgres -d myna_dev < migrations/2022-04-10_add_new_products.sql
+```
+
+
 ## TypeORM migrations
 
 Create a new migration plan run:
